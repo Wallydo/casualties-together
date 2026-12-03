@@ -1058,8 +1058,13 @@ public static class Body_Attack_MultiplayerPatch {
         float reachBonus = MeleeReachBonus(__instance);
         if (reachBonus > 0f && atk != null && atk.physicalSwing && atk.distance > 0f) {
             // a copy: the item's own AttackInfo is shared and must keep its normal reach
+            AttackInfo original = atk;
             atk = atk.CloneViaSerialization();
             atk.distance += reachBonus;
+            // the swing animation gets longer with the reach. not needed when the host only reads the attack's numbers.
+            if (!ForceOnlyRetrieveAttackInfo) {
+                atk.attackAnim = MeleeReachAnim.Widened(original.attackAnim, original.distance, reachBonus);
+            }
         }
         LastAttackInfo = atk;
         LastAttacker = __instance;
