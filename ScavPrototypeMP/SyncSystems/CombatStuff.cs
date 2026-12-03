@@ -1033,7 +1033,34 @@ public static class Body_Attack_MultiplayerPatch {
     public static bool ForceHitResult = false;
     public static bool ForceOnlyRetrieveAttackInfo = false;
 
+    //Host-set ability to increase melee reach, pre-tested using the impostor gamemode to confirm two things, its safe from memory leaks and desyncs. each increase of value increases the users attack range, Animations getting wider to compensate for this perk will also be placed at (Foldername) - Wallydo
+    public const float MaxMeleeReachBonus = 10f;
+
+    public static float MeleeReachBonus(Body body) {
+        if (body == null || !Net.IsRunning || !body.TryGetNetBody(out var nb) || nb == null || nb.syncBody == null) {
+            return 0f;
+        }
+        float bonus = nb.syncBody.meleeReachBonus.Value;
+        if (!Util.IsFinite(bonus) || bonus <= 0f) {
+            return 0f;
+        }
+        return Mathf.Min(bonus, MaxMeleeReachBonus);
+    }
+
+    public static void Server_SetMeleeReachBonus(NetBody nb, float blocks) {
+        if (!Net.IsServer || nb == null || nb.syncBody == null) {
+            return;
+        }
+        nb.syncBody.meleeReachBonus.Value = Util.IsFinite(blocks) ? Mathf.Clamp(blocks, 0f, MaxMeleeReachBonus) : 0f;
+    }
+
     static bool Prefix(Body __instance, ref bool __result, ref AttackInfo atk, int slot, ref _MyAttackState __state) {
+        float reachBonus = MeleeReachBonus(__instance);
+        if (reachBonus > 0f && atk != null && atk.physicalSwing && atk.distance > 0f) {
+            // a copy: the item's own AttackInfo is shared and must keep its normal reach
+            atk = atk.CloneViaSerialization();
+            atk.distance += reachBonus;
+        }
         LastAttackInfo = atk;
         LastAttacker = __instance;
         if (Util.IsBodyLocal(__instance))
@@ -1301,6 +1328,8 @@ public static class Body_Attack_MultiplayerPatch {
 
             var atkdir = KM.NormalTo(limb1pos, targetlookpos);
             var attackpower = CalculateAttackPower(pb.body, atkinfo);
+            // the range checks below assume vanilla reach. a body with a reach bonus may hit that much further.
+            float reachBonus = MeleeReachBonus(plr.body);
 
 
 #if DEBUG
@@ -1314,8 +1343,8 @@ public static class Body_Attack_MultiplayerPatch {
                 Body_Attack_MultiplayerPatch.ForceOnlyStaminaUse = true;
                 Vector2 applyAt = hitPos;
                 if (applyAt.IsFinite()
-                    && (KM.DistanceCheck(limb1pos, applyAt, BlockHitMaxReach)
-                        || KM.DistanceCheck((Vector2)plr.body.transform.position, applyAt, BlockHitMaxReach))
+                    && (KM.DistanceCheck(limb1pos, applyAt, BlockHitMaxReach + reachBonus)
+                        || KM.DistanceCheck((Vector2)plr.body.transform.position, applyAt, BlockHitMaxReach + reachBonus))
                 ) {
                     // vanilla offsets the hit a hair along the swing so edge hits land in the right cell
                     var blockPos = WorldGeneration.world.WorldToBlockPos(applyAt + atkdir * 0.05f);
@@ -1342,7 +1371,7 @@ public static class Body_Attack_MultiplayerPatch {
 
                 if (
                     victimlimb.TryGetNetBody(out var victimpb)
-                    && KM.DistanceCheck(plr.body, victimpb.body, 15)
+                    && KM.DistanceCheck(plr.body, victimpb.body, 15 + reachBonus)
                 ) {
 
                     if (pb.CanAttackThisGuy(victimpb.body)) {
@@ -1377,7 +1406,7 @@ public static class Body_Attack_MultiplayerPatch {
                 log.l($"{plr}  CHECKING CombatStuff.AttackHitType.Building ");
 #endif
 
-                bool inRange = KM.DistanceCheck(plr.body, building_si, 15);
+                bool inRange = KM.DistanceCheck(plr.body, building_si, 15 + reachBonus);
                 float healthBefore = building_si.building != null ? building_si.building.GetHealth() : -1f;
                 if (inRange) {
 #if DEBUG

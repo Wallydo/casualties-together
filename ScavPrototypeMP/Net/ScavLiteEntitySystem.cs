@@ -165,6 +165,9 @@ namespace Together {
 
         public SyncVar<bool> Unchipped;
 
+        // A variable to help sync additional melee range in blocks, ideally used in conjunction with tools to create custom weapons. More details at Combatstuff.cs 1036. - Wallydo
+        public SyncVar<float> meleeReachBonus;
+
         #region RagdollThing
 
         [SyncVarFlags(SyncFlags.Interpolated | SyncFlags.SyncGroup3)]
